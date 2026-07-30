@@ -1,28 +1,38 @@
 #include "ch32v00x_conf.h"
+#include "app.h"
+#include "keys.h"
+#include "motor.h"
 #include "ssd1306.h"
-
-static void raw_delay(uint32_t cycles)
-{
-    volatile uint32_t i;
-
-    for (i = 0; i < cycles; ++i) {
-        __asm volatile("nop");
-    }
-}
+#include "ui_render.h"
 
 int main(void)
 {
-    SystemCoreClockUpdate();
+    AppState app;
 
+    SystemCoreClockUpdate();
+    Delay_Init();
+
+    motor_init();
+    keys_init();
     ssd1306_init();
-    ssd1306_clear();
-    ssd1306_write_string_at(0u, 0u, "FILM PROCESSOR");
-    ssd1306_write_string_at(0u, 2u, "SSD1306 ASCII OK");
-    ssd1306_write_string_at(0u, 4u, "I2C1 PC2/PC1");
-    ssd1306_write_string_at(0u, 6u, "CH32V003 READY");
-    ssd1306_update();
+    app_init(&app);
+    ui_render(&app);
+    app.dirty = 0u;
 
     while (1) {
-        raw_delay(800000u);
+        KeyEvent event = keys_poll_10ms(app.page);
+
+        if (event != KEY_EVENT_NONE) {
+            app_handle_event(&app, event);
+        }
+
+        app_tick_10ms(&app);
+
+        if (app.dirty != 0u) {
+            ui_render(&app);
+            app.dirty = 0u;
+        }
+
+        Delay_Ms(10u);
     }
 }
