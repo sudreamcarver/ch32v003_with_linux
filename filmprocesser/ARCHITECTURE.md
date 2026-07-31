@@ -720,8 +720,8 @@ Entry:
 | Speed : 35%          |
 | Dir   : FWD          |
 | Motor : OFF          |
-|                      |
-| A:-  B:Run  C:+      |
+| B dbl:Dir hold:Exit |
+| A:-  B:Run   C:+     |
 +----------------------+
 ```
 
@@ -730,6 +730,15 @@ This page is intended for:
 - motor debug
 - mechanism bring-up
 - manual motion checks
+
+Current first-version behavior:
+
+- `A single`: decrease jog speed
+- `B single`: toggle jog motor run/stop
+- `B double`: toggle jog direction
+- `B hold`: exit to `HOME`
+- `C single`: increase jog speed
+- `A+B+C combo`: also exits the hidden page
 
 ### 11.10 ERROR
 
@@ -947,12 +956,12 @@ Speed-step note:
 | `A double` | no action |
 | `A hold` | optional continuous decrease, first version may keep no action |
 | `B single` | toggle jog run/stop |
-| `B double` | optional direction toggle in later version, first version no action |
-| `B hold` | exit to `HOME` in later version, first version may keep no action |
+| `B double` | toggle jog direction |
+| `B hold` | exit to `HOME` |
 | `C single` | increase jog speed |
 | `C double` | no action |
 | `C hold` | optional continuous increase, first version may keep no action |
-| `A+B+C combo` | enter or exit hidden page only if explicitly enabled in firmware |
+| `A+B+C combo` | exit hidden page |
 
 #### ERROR
 
@@ -983,6 +992,55 @@ First-version implementation priority:
   - hold-repeat acceleration in edit pages
   - fast scroll in settings
   - extra manual-jog shortcuts
+
+### 11.13 Parameter Persistence
+
+The first version includes parameter persistence across power cycles.
+
+Persisted parameters:
+
+- `target_time_sec`
+- `speed_percent`
+
+Storage medium:
+
+- internal MCU `Flash`
+
+Storage strategy:
+
+- reserve the last `64-byte` Flash page for settings only
+- settings page address: `0x08003FC0`
+- application code space is reduced accordingly so program code does not overwrite settings
+
+Stored record fields:
+
+- `magic`
+- `version`
+- `target_time_sec`
+- `speed_percent`
+- `checksum`
+
+Boot behavior:
+
+- on startup, firmware reads settings from the reserved Flash page
+- if the record is valid, values are restored
+- if the record is invalid or empty, firmware falls back to defaults
+
+Defaults:
+
+- `Target Time = 03:30`
+- `Speed = 72%`
+
+Save behavior:
+
+- pressing `B:Save` in `EDIT TIME` writes settings to Flash
+- pressing `B:Save` in `EDIT SPEED` writes settings to Flash
+
+Implementation note:
+
+- this is direct Flash storage, not external EEPROM
+- settings are not written on every key change
+- settings are written only on explicit save action to reduce erase/write wear
 
 ## 12. Open Design Questions
 

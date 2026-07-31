@@ -2,6 +2,7 @@
 
 #include "buzzer.h"
 #include "motor.h"
+#include "settings_store.h"
 
 #define APP_BOOT_TICKS 100u
 #define APP_TICKS_PER_SECOND 100u
@@ -144,12 +145,16 @@ static void app_toggle_jog_direction(AppState *app)
 
 void app_init(AppState *app)
 {
+    PersistedSettings settings;
+
+    settings_store_load(&settings);
+
     app->page = PAGE_BOOT;
     app->process = PROCESS_IDLE;
     app->settings_cursor = SETTING_ITEM_TIME;
-    app->target_time_sec = 210u;
-    app->remaining_time_sec = 210u;
-    app->speed_percent = 72u;
+    app->target_time_sec = settings.target_time_sec;
+    app->remaining_time_sec = settings.target_time_sec;
+    app->speed_percent = settings.speed_percent;
     app->motor_running = 0u;
     app->motor_direction = 0u;
     app->jog_speed_percent = 35u;
@@ -271,6 +276,7 @@ void app_handle_event(AppState *app, KeyEvent event)
             app->dirty = 1u;
         } else if (event == KEY_EVENT_B_SINGLE) {
             app->remaining_time_sec = app->target_time_sec;
+            (void)settings_store_save(&(PersistedSettings){app->target_time_sec, app->speed_percent});
             app->page = PAGE_SETTINGS;
             app->dirty = 1u;
         }
@@ -289,6 +295,7 @@ void app_handle_event(AppState *app, KeyEvent event)
             }
         } else if (event == KEY_EVENT_B_SINGLE) {
             app->speed_percent = app_clamp_speed(app->speed_percent);
+            (void)settings_store_save(&(PersistedSettings){app->target_time_sec, app->speed_percent});
             app->page = PAGE_SETTINGS;
             app->dirty = 1u;
         }
