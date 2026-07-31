@@ -58,8 +58,11 @@ typedef struct {
     uint8_t jog_speed_percent;
     uint8_t jog_motor_running;
     uint8_t jog_direction;
+    uint8_t buzzer_active;
+    uint8_t buzzer_triggered_30s;
     uint8_t dirty;
     uint16_t boot_ticks;
+    uint16_t buzzer_ticks;
     uint8_t error_code;
 } AppState;
 

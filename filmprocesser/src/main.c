@@ -1,5 +1,6 @@
 #include "ch32v00x_conf.h"
 #include "app.h"
+#include "buzzer.h"
 #include "keys.h"
 #include "motor.h"
 #include "ssd1306.h"
@@ -12,6 +13,7 @@ int main(void)
     SystemCoreClockUpdate();
     Delay_Init();
 
+    buzzer_init();
     motor_init();
     keys_init();
     ssd1306_init();

@@ -1,11 +1,27 @@
 #include "app.h"
 
+#include "buzzer.h"
 #include "motor.h"
 
 #define APP_BOOT_TICKS 100u
 #define APP_TICKS_PER_SECOND 100u
 #define APP_MIN_TIME_SEC 10u
 #define APP_MAX_TIME_SEC 3599u
+#define APP_BUZZER_TICKS_3S 300u
+
+static void app_buzzer_start(AppState *app)
+{
+    app->buzzer_active = 1u;
+    app->buzzer_ticks = APP_BUZZER_TICKS_3S;
+    buzzer_on();
+}
+
+static void app_buzzer_stop(AppState *app)
+{
+    app->buzzer_active = 0u;
+    app->buzzer_ticks = 0u;
+    buzzer_off();
+}
 
 static uint8_t app_clamp_speed(uint8_t speed)
 {
@@ -51,6 +67,7 @@ static void app_stop_process(AppState *app)
     app->motor_running = 0u;
     app->remaining_time_sec = app->target_time_sec;
     motor_apply_command(MOTOR_CMD_STOP, 0u);
+    app_buzzer_stop(app);
     app->dirty = 1u;
 }
 
@@ -61,6 +78,8 @@ static void app_start_process(AppState *app)
     app->remaining_time_sec = app->target_time_sec;
     app->motor_running = 1u;
     app->motor_direction = 0u;
+    app->buzzer_triggered_30s = 0u;
+    app_buzzer_stop(app);
     motor_apply_command(MOTOR_CMD_RUN_FWD, app->speed_percent);
     app->dirty = 1u;
 }
@@ -89,6 +108,7 @@ static void app_complete_process(AppState *app)
     app->page = PAGE_COMPLETE;
     app->motor_running = 0u;
     motor_apply_command(MOTOR_CMD_STOP, 0u);
+    app_buzzer_stop(app);
     app->dirty = 1u;
 }
 
@@ -97,6 +117,7 @@ static void app_enter_manual_jog(AppState *app)
     app->process = PROCESS_MANUAL_JOG;
     app->page = PAGE_MANUAL_JOG;
     app->jog_motor_running = 0u;
+    app_buzzer_stop(app);
     motor_apply_command(MOTOR_CMD_STOP, 0u);
     app->dirty = 1u;
 }
@@ -106,6 +127,7 @@ static void app_exit_manual_jog(AppState *app)
     app->process = PROCESS_IDLE;
     app->page = PAGE_HOME;
     app->jog_motor_running = 0u;
+    app_buzzer_stop(app);
     motor_apply_command(MOTOR_CMD_STOP, 0u);
     app->dirty = 1u;
 }
@@ -133,8 +155,11 @@ void app_init(AppState *app)
     app->jog_speed_percent = 35u;
     app->jog_motor_running = 0u;
     app->jog_direction = 0u;
+    app->buzzer_active = 0u;
+    app->buzzer_triggered_30s = 0u;
     app->dirty = 1u;
     app->boot_ticks = 0u;
+    app->buzzer_ticks = 0u;
     app->error_code = 0u;
 }
 
@@ -159,6 +184,10 @@ void app_tick_10ms(AppState *app)
             if (app->remaining_time_sec > 0u) {
                 app->remaining_time_sec--;
                 app->dirty = 1u;
+                if ((app->remaining_time_sec == 30u) && (app->buzzer_triggered_30s == 0u)) {
+                    app->buzzer_triggered_30s = 1u;
+                    app_buzzer_start(app);
+                }
                 if (app->remaining_time_sec == 0u) {
                     app_complete_process(app);
                 }
@@ -166,6 +195,15 @@ void app_tick_10ms(AppState *app)
         }
     } else {
         second_divider = 0u;
+    }
+
+    if (app->buzzer_active != 0u) {
+        if (app->buzzer_ticks > 0u) {
+            app->buzzer_ticks--;
+        }
+        if (app->buzzer_ticks == 0u) {
+            app_buzzer_stop(app);
+        }
     }
 }
 
@@ -277,6 +315,7 @@ void app_handle_event(AppState *app, KeyEvent event)
             app->process = PROCESS_IDLE;
             app->page = PAGE_HOME;
             app->remaining_time_sec = app->target_time_sec;
+            app_buzzer_stop(app);
             app->dirty = 1u;
         }
         break;
@@ -325,6 +364,7 @@ void app_handle_event(AppState *app, KeyEvent event)
             app->page = PAGE_HOME;
             app->motor_running = 0u;
             app->error_code = 0u;
+            app_buzzer_stop(app);
             motor_apply_command(MOTOR_CMD_STOP, 0u);
             app->dirty = 1u;
         }

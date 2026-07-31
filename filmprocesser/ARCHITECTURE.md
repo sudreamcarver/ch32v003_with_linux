@@ -56,7 +56,7 @@ Recommended first-version pin plan:
 | --- | --- | --- |
 | Motor IN1 / PWM | `PD2` | `TIM1_CH1`, primary PWM/control output |
 | Motor IN2 / DIR | `PD4` | General GPIO output |
-| Driver reserve / status | `PD5` | Reserved GPIO, optional enable/fault extension |
+| Buzzer | `PD5` | Active buzzer GPIO output |
 | Button 1 | `PD0` | Use `EXTI0`, active low |
 | Button 2 | `PC3` | Use `EXTI3`, active low |
 | Button 3 | `PC4` | Use `EXTI4`, active low |
@@ -83,7 +83,6 @@ Potential future uses:
 - Tank level sensor
 - Temperature sensor input
 - Hall/encoder input
-- Buzzer
 - Status LED
 - External UART module
 
@@ -267,10 +266,33 @@ Recommended wiring to `CH32V003`:
 
 Recommended role for `PD5`:
 
-- keep as spare GPIO for:
-  - optional standby power control through external transistor
-  - fault indicator LED
-  - future sensor interlock
+- drive an active buzzer in the first version
+- keep default output low at boot
+
+### 5.2.8 Buzzer Reminder
+
+The first version includes a countdown reminder buzzer.
+
+Selected pin:
+
+- `PD5`
+
+Recommended hardware type:
+
+- `active buzzer`
+- single GPIO on/off control
+
+Reminder behavior:
+
+- trigger once when process remaining time first reaches `30 seconds`
+- keep buzzer on for `3 seconds`
+- then turn buzzer off automatically
+
+Implementation note:
+
+- use simple GPIO level control only
+- do not generate audio PWM in the first version
+- if a passive buzzer is used, the implementation must be changed later
 
 ### 5.2.5 DRV8871 Control Convention
 
@@ -1604,7 +1626,7 @@ Recommended rule:
 | --- | --- | --- |
 | `PD2` | DRV8871 `IN1` | `TIM1_CH1`, PWM output |
 | `PD4` | DRV8871 `IN2` | direction/control |
-| `PD5` | reserved | future indicator / interlock / spare |
+| `PD5` | Buzzer input | active buzzer control |
 | `PD0` | Button 1 | active low, with pull-up |
 | `PC3` | Button 2 | active low, with pull-up |
 | `PC4` | Button 3 | active low, with pull-up |
@@ -1713,6 +1735,7 @@ If wiring by jumper first, the minimum set is:
 - `MCU 3.3V` -> DRV8871 `VIN`
 - `PD2` -> DRV8871 `IN1`
 - `PD4` -> DRV8871 `IN2`
+- `PD5` -> active buzzer control input
 - `DRV8871 OUT1/OUT2` -> motor two wires
 - `PC1/PC2` -> OLED `SDA/SCL`
 - `PD0/PC3/PC4` -> three buttons to ground
@@ -1743,6 +1766,7 @@ Current architecture decision for the first prototype:
 - selected driver: `DRV8871` module
 - `TIM1` on `PD2` for motor `IN1/PWM`
 - `PD4` for motor `IN2`
+- `PD5` for active buzzer
 - `I2C OLED` on `PC1/PC2`
 - three buttons on `PD0/PC3/PC4`
 - preserve `PD1` and `PD7` for debug/reset
