@@ -2,6 +2,23 @@
 
 #include "ssd1306.h"
 
+static uint8_t center_big_text_x(const char *str)
+{
+    uint8_t len = 0u;
+    uint16_t width;
+
+    while ((str != 0) && (str[len] != '\0')) {
+        ++len;
+    }
+
+    width = (uint16_t)len * SSD1306_BIG_FONT_WIDTH;
+    if (width >= SSD1306_WIDTH) {
+        return 0u;
+    }
+
+    return (uint8_t)((SSD1306_WIDTH - width) / 2u);
+}
+
 static void format_time_mmss(uint16_t total_seconds, char *out)
 {
     uint16_t minutes = total_seconds / 60u;
@@ -37,9 +54,9 @@ static void format_speed_percent(uint8_t percent, char *out)
 
 static void render_boot(void)
 {
-    ssd1306_write_string_at(3u, 1u, "FILM PROCESSOR");
-    ssd1306_write_string_at(4u, 3u, "CH32V003");
-    ssd1306_write_string_at(4u, 5u, "BOOTING");
+    ssd1306_write_big_string_at(center_big_text_x("FILM"), 0u, "FILM");
+    ssd1306_write_big_string_at(center_big_text_x("CH32V003"), 2u, "CH32V003");
+    ssd1306_write_big_string_at(center_big_text_x("BOOTING"), 4u, "BOOTING");
 }
 
 static void render_home(const AppState *app)
@@ -83,8 +100,8 @@ static void render_edit_time(const AppState *app)
     format_time_mmss(app->target_time_sec, time_buf);
 
     ssd1306_write_string_at(0u, 0u, "EDIT TIME");
-    ssd1306_write_string_at(7u, 2u, time_buf);
-    ssd1306_write_string_at(4u, 4u, "Target Time");
+    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
+    ssd1306_write_string_at(4u, 5u, "Target Time");
     ssd1306_write_string_at(0u, 6u, "A:-  B:Save  C:+");
 }
 
@@ -95,8 +112,8 @@ static void render_edit_speed(const AppState *app)
     format_speed_percent(app->speed_percent, speed_buf);
 
     ssd1306_write_string_at(0u, 0u, "EDIT SPEED");
-    ssd1306_write_string_at(8u, 2u, speed_buf);
-    ssd1306_write_string_at(5u, 4u, "0 - 100%");
+    ssd1306_write_big_string_at(center_big_text_x(speed_buf), 2u, speed_buf);
+    ssd1306_write_string_at(5u, 5u, "0 - 100%");
     ssd1306_write_string_at(0u, 6u, "A:-  B:Save  C:+");
 }
 
@@ -109,7 +126,7 @@ static void render_running(const AppState *app)
     format_speed_percent(app->speed_percent, speed_buf);
 
     ssd1306_write_string_at(0u, 0u, "RUNNING");
-    ssd1306_write_string_at(7u, 2u, time_buf);
+    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
     ssd1306_write_string_at(2u, 4u, "Speed ");
     ssd1306_write_string_at(8u, 4u, speed_buf);
     ssd1306_write_string_at(2u, 5u, "HOLD A to stop");
@@ -123,7 +140,7 @@ static void render_paused(const AppState *app)
     format_time_mmss(app->remaining_time_sec, time_buf);
 
     ssd1306_write_string_at(0u, 0u, "PAUSED");
-    ssd1306_write_string_at(7u, 2u, time_buf);
+    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
     ssd1306_write_string_at(2u, 4u, "HOLD A to stop");
     ssd1306_write_string_at(0u, 6u, "A:Stop  B:Resume");
 }
