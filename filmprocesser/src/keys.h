@@ -4,6 +4,6 @@
 #include "app.h"
 
 void keys_init(void);
-KeyEvent keys_poll_10ms(SystemPage page);
+KeyEvent keys_poll_1ms(SystemPage page);
 
 #endif

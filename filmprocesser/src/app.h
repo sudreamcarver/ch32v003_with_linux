@@ -34,16 +34,11 @@ typedef enum {
 
 typedef enum {
     KEY_EVENT_NONE = 0,
-    KEY_EVENT_A_SINGLE,
-    KEY_EVENT_A_DOUBLE,
-    KEY_EVENT_A_HOLD,
-    KEY_EVENT_B_SINGLE,
-    KEY_EVENT_B_DOUBLE,
-    KEY_EVENT_B_HOLD,
-    KEY_EVENT_C_SINGLE,
-    KEY_EVENT_C_DOUBLE,
-    KEY_EVENT_C_HOLD,
-    KEY_EVENT_ABC_COMBO,
+    KEY_EVENT_ROTATE_CW,
+    KEY_EVENT_ROTATE_CCW,
+    KEY_EVENT_CLICK,
+    KEY_EVENT_DOUBLE_CLICK,
+    KEY_EVENT_LONG_PRESS,
 } KeyEvent;
 
 typedef struct {
@@ -52,7 +47,9 @@ typedef struct {
     SettingItem settings_cursor;
     uint16_t target_time_sec;
     uint16_t remaining_time_sec;
+    uint16_t edit_time_backup;
     uint8_t speed_percent;
+    uint8_t edit_speed_backup;
     uint8_t motor_running;
     uint8_t motor_direction;
     uint8_t jog_speed_percent;

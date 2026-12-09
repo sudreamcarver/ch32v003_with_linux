@@ -9,6 +9,8 @@
 #define APP_MIN_TIME_SEC 10u
 #define APP_MAX_TIME_SEC 3599u
 #define APP_BUZZER_TICKS_3S 300u
+#define APP_TIME_STEP_SEC 5u
+#define APP_SPEED_STEP_PERCENT 5u
 
 static void app_buzzer_start(AppState *app)
 {
@@ -133,13 +135,18 @@ static void app_exit_manual_jog(AppState *app)
     app->dirty = 1u;
 }
 
-static void app_toggle_jog_direction(AppState *app)
+static void app_jog_apply_speed(AppState *app)
 {
-    app->jog_direction ^= 1u;
     if (app->jog_motor_running != 0u) {
         motor_apply_command(app->jog_direction == 0u ? MOTOR_CMD_RUN_FWD : MOTOR_CMD_RUN_REV,
                             app->jog_speed_percent);
     }
+}
+
+static void app_toggle_jog_direction(AppState *app)
+{
+    app->jog_direction ^= 1u;
+    app_jog_apply_speed(app);
     app->dirty = 1u;
 }
 
@@ -154,7 +161,9 @@ void app_init(AppState *app)
     app->settings_cursor = SETTING_ITEM_TIME;
     app->target_time_sec = settings.target_time_sec;
     app->remaining_time_sec = settings.target_time_sec;
+    app->edit_time_backup = settings.target_time_sec;
     app->speed_percent = settings.speed_percent;
+    app->edit_speed_backup = settings.speed_percent;
     app->motor_running = 0u;
     app->motor_direction = 0u;
     app->jog_speed_percent = 35u;
@@ -218,107 +227,110 @@ void app_handle_event(AppState *app, KeyEvent event)
         return;
     }
 
-    if ((event == KEY_EVENT_ABC_COMBO) && (app->page == PAGE_HOME)) {
-        app_enter_manual_jog(app);
-        return;
-    }
-
-    if ((event == KEY_EVENT_ABC_COMBO) && (app->page == PAGE_MANUAL_JOG)) {
-        app_exit_manual_jog(app);
-        return;
-    }
-
     switch (app->page) {
     case PAGE_HOME:
-        if (event == KEY_EVENT_A_SINGLE) {
+        if (event == KEY_EVENT_CLICK) {
+            app_start_process(app);
+        } else if (event == KEY_EVENT_LONG_PRESS) {
             app->page = PAGE_SETTINGS;
             app->dirty = 1u;
-        } else if (event == KEY_EVENT_B_SINGLE) {
-            app_start_process(app);
+        } else if (event == KEY_EVENT_DOUBLE_CLICK) {
+            app_enter_manual_jog(app);
         }
         break;
 
     case PAGE_SETTINGS:
-        if (event == KEY_EVENT_A_SINGLE) {
+        if (event == KEY_EVENT_ROTATE_CW) {
+            app->settings_cursor = (SettingItem)((app->settings_cursor + 1) % SETTING_ITEM_COUNT);
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_ROTATE_CCW) {
             if (app->settings_cursor == 0) {
                 app->settings_cursor = (SettingItem)(SETTING_ITEM_COUNT - 1);
             } else {
                 app->settings_cursor = (SettingItem)(app->settings_cursor - 1);
             }
             app->dirty = 1u;
-        } else if (event == KEY_EVENT_C_SINGLE) {
-            app->settings_cursor = (SettingItem)((app->settings_cursor + 1) % SETTING_ITEM_COUNT);
-            app->dirty = 1u;
-        } else if (event == KEY_EVENT_B_SINGLE) {
+        } else if (event == KEY_EVENT_CLICK) {
             if (app->settings_cursor == SETTING_ITEM_TIME) {
+                app->edit_time_backup = app->target_time_sec;
                 app->page = PAGE_EDIT_TIME;
             } else if (app->settings_cursor == SETTING_ITEM_SPEED) {
+                app->edit_speed_backup = app->speed_percent;
                 app->page = PAGE_EDIT_SPEED;
             } else {
                 app->page = PAGE_HOME;
             }
             app->dirty = 1u;
+        } else if (event == KEY_EVENT_LONG_PRESS) {
+            app->page = PAGE_HOME;
+            app->dirty = 1u;
         }
         break;
 
     case PAGE_EDIT_TIME:
-        if (event == KEY_EVENT_A_SINGLE) {
-            app->target_time_sec = app_sub_time_clamped(app->target_time_sec, 1u);
+        if (event == KEY_EVENT_ROTATE_CW) {
+            app->target_time_sec = app_add_time_clamped(app->target_time_sec, APP_TIME_STEP_SEC);
             app->dirty = 1u;
-        } else if (event == KEY_EVENT_A_DOUBLE) {
-            app->target_time_sec = app_sub_time_clamped(app->target_time_sec, 10u);
+        } else if (event == KEY_EVENT_ROTATE_CCW) {
+            app->target_time_sec = app_sub_time_clamped(app->target_time_sec, APP_TIME_STEP_SEC);
             app->dirty = 1u;
-        } else if (event == KEY_EVENT_C_SINGLE) {
-            app->target_time_sec = app_add_time_clamped(app->target_time_sec, 1u);
-            app->dirty = 1u;
-        } else if (event == KEY_EVENT_C_DOUBLE) {
-            app->target_time_sec = app_add_time_clamped(app->target_time_sec, 10u);
-            app->dirty = 1u;
-        } else if (event == KEY_EVENT_B_SINGLE) {
+        } else if (event == KEY_EVENT_CLICK) {
             app->remaining_time_sec = app->target_time_sec;
             (void)settings_store_save(&(PersistedSettings){app->target_time_sec, app->speed_percent});
+            app->page = PAGE_SETTINGS;
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_LONG_PRESS) {
+            app->target_time_sec = app->edit_time_backup;
             app->page = PAGE_SETTINGS;
             app->dirty = 1u;
         }
         break;
 
     case PAGE_EDIT_SPEED:
-        if (event == KEY_EVENT_A_SINGLE) {
-            if (app->speed_percent > 0u) {
-                app->speed_percent--;
-                app->dirty = 1u;
+        if (event == KEY_EVENT_ROTATE_CW) {
+            if (app->speed_percent <= (100u - APP_SPEED_STEP_PERCENT)) {
+                app->speed_percent = (uint8_t)(app->speed_percent + APP_SPEED_STEP_PERCENT);
+            } else {
+                app->speed_percent = 100u;
             }
-        } else if (event == KEY_EVENT_C_SINGLE) {
-            if (app->speed_percent < 100u) {
-                app->speed_percent++;
-                app->dirty = 1u;
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_ROTATE_CCW) {
+            if (app->speed_percent >= APP_SPEED_STEP_PERCENT) {
+                app->speed_percent = (uint8_t)(app->speed_percent - APP_SPEED_STEP_PERCENT);
+            } else {
+                app->speed_percent = 0u;
             }
-        } else if (event == KEY_EVENT_B_SINGLE) {
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_CLICK) {
             app->speed_percent = app_clamp_speed(app->speed_percent);
             (void)settings_store_save(&(PersistedSettings){app->target_time_sec, app->speed_percent});
+            app->page = PAGE_SETTINGS;
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_LONG_PRESS) {
+            app->speed_percent = app->edit_speed_backup;
             app->page = PAGE_SETTINGS;
             app->dirty = 1u;
         }
         break;
 
     case PAGE_RUNNING:
-        if (event == KEY_EVENT_A_HOLD) {
-            app_stop_process(app);
-        } else if (event == KEY_EVENT_B_SINGLE) {
+        if (event == KEY_EVENT_CLICK) {
             app_pause_process(app);
+        } else if (event == KEY_EVENT_LONG_PRESS) {
+            app_stop_process(app);
         }
         break;
 
     case PAGE_PAUSED:
-        if (event == KEY_EVENT_A_HOLD) {
-            app_stop_process(app);
-        } else if (event == KEY_EVENT_B_SINGLE) {
+        if (event == KEY_EVENT_CLICK) {
             app_resume_process(app);
+        } else if (event == KEY_EVENT_LONG_PRESS) {
+            app_stop_process(app);
         }
         break;
 
     case PAGE_COMPLETE:
-        if (event == KEY_EVENT_B_SINGLE) {
+        if (event == KEY_EVENT_CLICK) {
             app->process = PROCESS_IDLE;
             app->page = PAGE_HOME;
             app->remaining_time_sec = app->target_time_sec;
@@ -328,36 +340,33 @@ void app_handle_event(AppState *app, KeyEvent event)
         break;
 
     case PAGE_MANUAL_JOG:
-        if (event == KEY_EVENT_A_SINGLE) {
-            if (app->jog_speed_percent > 0u) {
-                app->jog_speed_percent--;
-                if (app->jog_motor_running != 0u) {
-                    motor_apply_command(app->jog_direction == 0u ? MOTOR_CMD_RUN_FWD : MOTOR_CMD_RUN_REV,
-                                        app->jog_speed_percent);
-                }
-                app->dirty = 1u;
+        if (event == KEY_EVENT_ROTATE_CW) {
+            if (app->jog_speed_percent <= (100u - APP_SPEED_STEP_PERCENT)) {
+                app->jog_speed_percent = (uint8_t)(app->jog_speed_percent + APP_SPEED_STEP_PERCENT);
+            } else {
+                app->jog_speed_percent = 100u;
             }
-        } else if (event == KEY_EVENT_C_SINGLE) {
-            if (app->jog_speed_percent < 100u) {
-                app->jog_speed_percent++;
-                if (app->jog_motor_running != 0u) {
-                    motor_apply_command(app->jog_direction == 0u ? MOTOR_CMD_RUN_FWD : MOTOR_CMD_RUN_REV,
-                                        app->jog_speed_percent);
-                }
-                app->dirty = 1u;
+            app_jog_apply_speed(app);
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_ROTATE_CCW) {
+            if (app->jog_speed_percent >= APP_SPEED_STEP_PERCENT) {
+                app->jog_speed_percent = (uint8_t)(app->jog_speed_percent - APP_SPEED_STEP_PERCENT);
+            } else {
+                app->jog_speed_percent = 0u;
             }
-        } else if (event == KEY_EVENT_B_SINGLE) {
+            app_jog_apply_speed(app);
+            app->dirty = 1u;
+        } else if (event == KEY_EVENT_CLICK) {
             app->jog_motor_running ^= 1u;
             if (app->jog_motor_running != 0u) {
-                motor_apply_command(app->jog_direction == 0u ? MOTOR_CMD_RUN_FWD : MOTOR_CMD_RUN_REV,
-                                    app->jog_speed_percent);
+                app_jog_apply_speed(app);
             } else {
                 motor_apply_command(MOTOR_CMD_STOP, 0u);
             }
             app->dirty = 1u;
-        } else if (event == KEY_EVENT_B_DOUBLE) {
+        } else if (event == KEY_EVENT_DOUBLE_CLICK) {
             app_toggle_jog_direction(app);
-        } else if (event == KEY_EVENT_B_HOLD) {
+        } else if (event == KEY_EVENT_LONG_PRESS) {
             app_exit_manual_jog(app);
         }
         break;
@@ -366,7 +375,7 @@ void app_handle_event(AppState *app, KeyEvent event)
         break;
 
     case PAGE_ERROR:
-        if (event == KEY_EVENT_B_SINGLE) {
+        if (event == KEY_EVENT_CLICK) {
             app->process = PROCESS_IDLE;
             app->page = PAGE_HOME;
             app->motor_running = 0u;

@@ -1,5 +1,45 @@
 # Film Processor Controller Architecture
 
+## Current implementation (2026-12-09)
+
+- The actual MCU carrier has two 11-pin headers; retain the current J1/J2 pinout.
+- J1-6 / PD2 / TIM1_CH1 connects to DRV8871 U2-3 / IN1.
+- J1-8 / PD4 connects to DRV8871 U2-2 / IN2; PD3 is unused by the motor.
+- Forward uses IN1=PWM, IN2=0. Reverse uses IN1=inverted PWM,
+  IN2=1 (drive/brake modulation), so requested speed increases drive duty
+  in both directions. Zero speed coasts; brake drives both inputs high.
+- PWM is 1 kHz at the current 48 MHz timer clock. 100% uses CCR=ARR+1.
+- Direction changes include a 20 ms coast interval, not a guarantee of
+  mechanical standstill. Startup ramp and stall detection are not implemented.
+- In MANUAL JOG only, double-clicking the encoder switch changes direction;
+  a single click starts/stops after the double-click detection window.
+- The schematic uses a bare DRV8871, powered from 12 V at VM. It has no
+  separate 3.3 V supply pin. The module VIN assumptions below are historical
+  and must not be applied without that module's own schematic.
+- Logic supply is KP521403LGA fixed 3.3 V. Buzzer circuitry is unchanged.
+- PCB has been synchronized with the added power and motor circuits.
+- 2026-12-09: the three keys were replaced by one external EC11 encoder on J7.
+  A=PD0, B=PC3, push switch=PC4, C/E=GND, with 4.7k pull-ups to 3.3 V.
+  All three inputs are active low.
+- Encoder A/B are captured by EXTI0/EXTI3 on both edges (`EXTI7_0_IRQn`);
+  the ISR decodes the quadrature table and queues detents, so OLED refresh
+  latency cannot drop counts. The push switch is polled once per 1 ms
+  tick by `keys_poll_1ms()`. One detent is four quadrature transitions;
+  if the direction is reversed on the bench, set
+  `ENCODER_DIRECTION_INVERTED` to 1 in `src/keys.c`.
+- TIM2 provides a strict 1 kHz interrupt timebase (`src/timebase.c`).
+  The main loop advances the key state machine and `app_tick_10ms()` from
+  elapsed ticks, so an OLED refresh cannot slow down the process timer.
+- Key events are now `KEY_EVENT_ROTATE_CW`, `KEY_EVENT_ROTATE_CCW`,
+  `KEY_EVENT_CLICK`, `KEY_EVENT_DOUBLE_CLICK`, and `KEY_EVENT_LONG_PRESS`.
+- UI mapping: HOME click=run, hold=settings, double-click=manual jog;
+  SETTINGS turn=cursor, click=enter, hold=home; EDIT pages turn=+-5,
+  click=save, hold=cancel (restore the value from page entry);
+  RUNNING/PAUSED click=pause/resume, hold=stop; MANUAL JOG turn=speed,
+  click=run/stop, double-click=direction, hold=exit.
+
+The implementation details above supersede conflicting prototype plans below.
+
 ## 1. Project Goal
 
 Use `CH32V003F4P6/F4U6` as the main controller for a film processing machine.

@@ -3,6 +3,9 @@
 #include "ch32v00x_conf.h"
 
 #define MOTOR_PWM_PERIOD 999u
+#define MOTOR_PWM_COUNTS (MOTOR_PWM_PERIOD + 1u)
+
+static MotorCommand active_command = MOTOR_CMD_STOP;
 
 static void motor_set_pwm_percent(uint8_t speed_percent)
 {
@@ -12,10 +15,8 @@ static void motor_set_pwm_percent(uint8_t speed_percent)
         speed_percent = 100u;
     }
 
-    pulse = (uint16_t)(((uint32_t)(MOTOR_PWM_PERIOD + 1u) * speed_percent) / 100u);
-    if (pulse > MOTOR_PWM_PERIOD) {
-        pulse = MOTOR_PWM_PERIOD;
-    }
+    /* CCR=ARR+1 produces a genuine constant high output in PWM1 mode. */
+    pulse = (uint16_t)(((uint32_t)MOTOR_PWM_COUNTS * speed_percent) / 100u);
 
     TIM_SetCompare1(TIM1, pulse);
 }
@@ -60,6 +61,26 @@ void motor_init(void)
 
 void motor_apply_command(MotorCommand cmd, uint8_t speed_percent)
 {
+    if (speed_percent > 100u) {
+        speed_percent = 100u;
+    }
+    if (((cmd == MOTOR_CMD_RUN_FWD) || (cmd == MOTOR_CMD_RUN_REV)) &&
+        (speed_percent == 0u)) {
+        cmd = MOTOR_CMD_STOP;
+    }
+
+    if (cmd != active_command) {
+        /* Apply coast before changing IN2; do not leave a stale PWM preload. */
+        motor_set_pwm_percent(0u);
+        TIM_GenerateEvent(TIM1, TIM_EventSource_Update);
+        GPIO_ResetBits(GPIOD, GPIO_Pin_4);
+        if (((active_command == MOTOR_CMD_RUN_FWD) && (cmd == MOTOR_CMD_RUN_REV)) ||
+            ((active_command == MOTOR_CMD_RUN_REV) && (cmd == MOTOR_CMD_RUN_FWD))) {
+            /* Electrical coast interval; not a guarantee of mechanical stop. */
+            Delay_Ms(20u);
+        }
+    }
+
     switch (cmd) {
     case MOTOR_CMD_RUN_FWD:
         GPIO_ResetBits(GPIOD, GPIO_Pin_4);
@@ -67,19 +88,24 @@ void motor_apply_command(MotorCommand cmd, uint8_t speed_percent)
         break;
 
     case MOTOR_CMD_RUN_REV:
+        /* IN2=1: IN1 low drives reverse, IN1 high brakes. */
+        motor_set_pwm_percent((uint8_t)(100u - speed_percent));
+        TIM_GenerateEvent(TIM1, TIM_EventSource_Update);
         GPIO_SetBits(GPIOD, GPIO_Pin_4);
-        motor_set_pwm_percent(speed_percent);
         break;
 
     case MOTOR_CMD_BRAKE:
+        TIM_SetCompare1(TIM1, MOTOR_PWM_COUNTS);
+        TIM_GenerateEvent(TIM1, TIM_EventSource_Update);
         GPIO_SetBits(GPIOD, GPIO_Pin_4);
-        TIM_SetCompare1(TIM1, MOTOR_PWM_PERIOD);
         break;
 
     case MOTOR_CMD_STOP:
     default:
         motor_set_pwm_percent(0u);
+        TIM_GenerateEvent(TIM1, TIM_EventSource_Update);
         GPIO_ResetBits(GPIOD, GPIO_Pin_4);
         break;
     }
+    active_command = cmd;
 }

@@ -73,7 +73,8 @@ static void render_home(const AppState *app)
     ssd1306_write_string_at(0u, 3u, "Speed");
     ssd1306_write_string_at(12u, 3u, speed_buf);
     ssd1306_write_string_at(0u, 5u, "System Ready");
-    ssd1306_write_string_at(0u, 6u, "A:Set   B:Run");
+    ssd1306_write_string_at(0u, 6u, "Click:Run Hold:Set");
+    ssd1306_write_string_at(0u, 7u, "Dbl:Manual Jog");
 }
 
 static void render_settings(const AppState *app)
@@ -90,7 +91,8 @@ static void render_settings(const AppState *app)
     ssd1306_write_string_at(0u, 2u, app->settings_cursor == SETTING_ITEM_SPEED ? "> Speed" : "  Speed");
     ssd1306_write_string_at(12u, 2u, speed_buf);
     ssd1306_write_string_at(0u, 3u, app->settings_cursor == SETTING_ITEM_DONE ? "> Done" : "  Done");
-    ssd1306_write_string_at(0u, 5u, "A/C:Move  B:Enter");
+    ssd1306_write_string_at(0u, 5u, "Turn:Move Click:OK");
+    ssd1306_write_string_at(0u, 6u, "Hold:Home");
 }
 
 static void render_edit_time(const AppState *app)
@@ -102,7 +104,8 @@ static void render_edit_time(const AppState *app)
     ssd1306_write_string_at(0u, 0u, "EDIT TIME");
     ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
     ssd1306_write_string_at(4u, 5u, "Target Time");
-    ssd1306_write_string_at(0u, 6u, "A:-  B:Save  C:+");
+    ssd1306_write_string_at(0u, 6u, "Turn:5s  Click:Save");
+    ssd1306_write_string_at(0u, 7u, "Hold:Cancel");
 }
 
 static void render_edit_speed(const AppState *app)
@@ -114,7 +117,8 @@ static void render_edit_speed(const AppState *app)
     ssd1306_write_string_at(0u, 0u, "EDIT SPEED");
     ssd1306_write_big_string_at(center_big_text_x(speed_buf), 2u, speed_buf);
     ssd1306_write_string_at(5u, 5u, "0 - 100%");
-    ssd1306_write_string_at(0u, 6u, "A:-  B:Save  C:+");
+    ssd1306_write_string_at(0u, 6u, "Turn:5%  Click:Save");
+    ssd1306_write_string_at(0u, 7u, "Hold:Cancel");
 }
 
 static void render_running(const AppState *app)
@@ -129,8 +133,8 @@ static void render_running(const AppState *app)
     ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
     ssd1306_write_string_at(2u, 4u, "Speed ");
     ssd1306_write_string_at(8u, 4u, speed_buf);
-    ssd1306_write_string_at(2u, 5u, "HOLD A to stop");
-    ssd1306_write_string_at(0u, 6u, "A:Stop   B:Pause");
+    ssd1306_write_string_at(0u, 5u, "Click:Pause");
+    ssd1306_write_string_at(0u, 6u, "Hold :Stop");
 }
 
 static void render_paused(const AppState *app)
@@ -141,8 +145,8 @@ static void render_paused(const AppState *app)
 
     ssd1306_write_string_at(0u, 0u, "PAUSED");
     ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
-    ssd1306_write_string_at(2u, 4u, "HOLD A to stop");
-    ssd1306_write_string_at(0u, 6u, "A:Stop  B:Resume");
+    ssd1306_write_string_at(0u, 4u, "Click:Resume");
+    ssd1306_write_string_at(0u, 6u, "Hold :Stop");
 }
 
 static void render_complete(const AppState *app)
@@ -155,7 +159,7 @@ static void render_complete(const AppState *app)
     ssd1306_write_string_at(2u, 3u, "Process Finished");
     ssd1306_write_string_at(4u, 5u, "Total ");
     ssd1306_write_string_at(10u, 5u, time_buf);
-    ssd1306_write_string_at(8u, 6u, "B:OK");
+    ssd1306_write_string_at(8u, 6u, "Click:OK");
 }
 
 static void render_manual_jog(const AppState *app)
@@ -171,8 +175,8 @@ static void render_manual_jog(const AppState *app)
     ssd1306_write_string_at(8u, 3u, app->jog_direction == 0u ? "FWD" : "REV");
     ssd1306_write_string_at(0u, 4u, "Motor : ");
     ssd1306_write_string_at(8u, 4u, app->jog_motor_running != 0u ? "ON" : "OFF");
-    ssd1306_write_string_at(0u, 5u, "B dbl:Dir hold:Exit");
-    ssd1306_write_string_at(0u, 6u, "A:- B:Run   C:+");
+    ssd1306_write_string_at(0u, 5u, "Dbl:Dir  Hold:Exit");
+    ssd1306_write_string_at(0u, 6u, "Turn:Speed Click:Run");
 }
 
 static void render_error(const AppState *app)
@@ -181,7 +185,7 @@ static void render_error(const AppState *app)
     ssd1306_write_string_at(0u, 0u, "ERROR");
     ssd1306_write_string_at(4u, 3u, "MOTOR STALL");
     ssd1306_write_string_at(3u, 5u, "Check mechanism");
-    ssd1306_write_string_at(8u, 6u, "B:OK");
+    ssd1306_write_string_at(8u, 6u, "Click:OK");
 }
 
 void ui_render(const AppState *app)
