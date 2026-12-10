@@ -3,7 +3,8 @@
 
 #include <stdint.h>
 
-typedef enum {
+typedef enum
+{
     PAGE_BOOT = 0,
     PAGE_HOME,
     PAGE_SETTINGS,
@@ -16,7 +17,8 @@ typedef enum {
     PAGE_ERROR,
 } SystemPage;
 
-typedef enum {
+typedef enum
+{
     PROCESS_IDLE = 0,
     PROCESS_RUNNING,
     PROCESS_PAUSED,
@@ -25,14 +27,16 @@ typedef enum {
     PROCESS_MANUAL_JOG,
 } ProcessState;
 
-typedef enum {
+typedef enum
+{
     SETTING_ITEM_TIME = 0,
     SETTING_ITEM_SPEED,
     SETTING_ITEM_DONE,
     SETTING_ITEM_COUNT,
 } SettingItem;
 
-typedef enum {
+typedef enum
+{
     KEY_EVENT_NONE = 0,
     KEY_EVENT_ROTATE_CW,
     KEY_EVENT_ROTATE_CCW,
@@ -41,7 +45,8 @@ typedef enum {
     KEY_EVENT_LONG_PRESS,
 } KeyEvent;
 
-typedef struct {
+typedef struct
+{
     SystemPage page;
     ProcessState process;
     SettingItem settings_cursor;
@@ -63,8 +68,8 @@ typedef struct {
     uint8_t error_code;
 } AppState;
 
-void app_init(AppState *app);
-void app_tick_10ms(AppState *app);
-void app_handle_event(AppState *app, KeyEvent event);
+void app_init (AppState *app);
+void app_tick_10ms (AppState *app);
+void app_handle_event (AppState *app, KeyEvent event);
 
 #endif
