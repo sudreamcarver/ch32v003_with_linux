@@ -1,230 +1,211 @@
 #include "ui_render.h"
-
 #include "ssd1306.h"
 
-static uint8_t center_big_text_x(const char *str)
+/* Procedural seven-segment face: 38 bytes of shape data, no bitmap font. */
+static void digit(uint8_t x, uint8_t value)
 {
-    uint8_t len = 0u;
-    uint16_t width;
-
-    while ((str != 0) && (str[len] != '\0')) {
-        ++len;
+    static const uint8_t masks[10] = {
+        0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f
+    };
+    static const uint8_t segments[7][4] = {
+        {3,0,12,3}, {15,3,3,9}, {15,15,3,9}, {3,24,12,3},
+        {0,15,3,9}, {0,3,3,9}, {3,12,12,3}
+    };
+    uint8_t i;
+    for (i = 0; i < 7u; ++i) {
+        if (masks[value % 10u] & (1u << i)) {
+            ssd1306_fill_rect(x + segments[i][0], 17u + segments[i][1],
+                              segments[i][2], segments[i][3]);
+        }
     }
-
-    width = (uint16_t)len * SSD1306_BIG_FONT_WIDTH;
-    if (width >= SSD1306_WIDTH) {
-        return 0u;
-    }
-
-    return (uint8_t)((SSD1306_WIDTH - width) / 2u);
 }
 
-static void format_time_mmss(uint16_t total_seconds, char *out)
+static void time_text(uint16_t seconds, char *out)
 {
-    uint16_t minutes = total_seconds / 60u;
-    uint16_t seconds = total_seconds % 60u;
-
-    out[0] = (char)('0' + ((minutes / 10u) % 10u));
-    out[1] = (char)('0' + (minutes % 10u));
+    uint16_t minutes = seconds / 60u;
+    out[0] = '0' + minutes / 10u % 10u;
+    out[1] = '0' + minutes % 10u;
     out[2] = ':';
-    out[3] = (char)('0' + (seconds / 10u));
-    out[4] = (char)('0' + (seconds % 10u));
+    out[3] = '0' + seconds % 60u / 10u;
+    out[4] = '0' + seconds % 10u;
     out[5] = '\0';
 }
 
-static void format_speed_percent(uint8_t percent, char *out)
+static void speed_text(uint8_t speed, char *out)
 {
-    if (percent > 100u) {
-        percent = 100u;
+    if (speed > 100u) speed = 100u;
+    if (speed == 100u) *out++ = '1';
+    *out++ = '0' + speed / 10u % 10u;
+    *out++ = '0' + speed % 10u;
+    *out++ = '%';
+    *out = '\0';
+}
+
+/* Eight-byte monochrome symbols; drawn into the existing framebuffer. */
+typedef enum {
+    ICON_CLOCK, ICON_BACK, ICON_CW, ICON_CCW, ICON_PUSH, ICON_FILM, ICON_TURN
+} Icon;
+
+static void icon(uint8_t x, uint8_t y, Icon id)
+{
+    static const uint8_t shapes[][8] = {
+        {0x3c,0x42,0x89,0x89,0x8d,0x81,0x42,0x3c}, /* clock */
+        {0x10,0x30,0x7e,0xff,0x7e,0x30,0x10,0x00}, /* back */
+        {0x3c,0x42,0x81,0x85,0x87,0x80,0x42,0x3c}, /* clockwise */
+        {0x3c,0x42,0x81,0xa1,0xe1,0x01,0x42,0x3c}, /* counterclockwise */
+        {0x18,0x18,0x7e,0x3c,0x18,0x00,0x7e,0x42}, /* press */
+        {0xff,0xa5,0xff,0x81,0x81,0xff,0xa5,0xff}, /* film */
+        {0x24,0x66,0xff,0x66,0x24,0x00,0x18,0x18}  /* turn */
+    };
+    uint8_t row, col;
+    for (row = 0u; row < 8u; ++row) {
+        for (col = 0u; col < 8u; ++col) {
+            if (shapes[id][row] & (0x80u >> col))
+                ssd1306_fill_rect(x + col, y + row, 1u, 1u);
+        }
+    }
+}
+
+static void header(const char *title, const char *status)
+{
+    uint8_t len = 0u, column;
+    while (status[len]) ++len;
+    column = SSD1306_TEXT_COLUMNS - len;
+    ssd1306_write_string_at(1u, 0u, title);
+    ssd1306_write_string_at(column, 0u, status);
+    ssd1306_invert_rect(column * 6u - 2u, 0u, len * 6u + 3u, 9u);
+    ssd1306_fill_rect(4u, 12u, 120u, 1u);
+}
+
+/* One/two dots = click/double click; a solid underline = hold.
+ * The action is written beside its gesture, using the same grid throughout. */
+static void action(uint8_t column, uint8_t gesture, const char *label)
+{
+    uint8_t x = column * SSD1306_FONT_WIDTH;
+    icon(x, 48u, ICON_PUSH);
+    if (gesture == 0u) ssd1306_fill_rect(x, 58u, 8u, 1u);
+    else {
+        ssd1306_fill_rect(x + 2u, 58u, 2u, 1u);
+        if (gesture == 2u) ssd1306_fill_rect(x + 6u, 58u, 2u, 1u);
+    }
+    ssd1306_write_string_at(column + 2u, 6u, label);
+}
+
+static void actions(const char *click, const char *hold)
+{
+    action(1u, 1u, click);
+    action(12u, 0u, hold);
+}
+
+static void time_face(uint16_t seconds)
+{
+    char text[6];
+    time_text(seconds, text);
+    digit(18u, text[0] - '0');
+    digit(40u, text[1] - '0');
+    digit(70u, text[3] - '0');
+    digit(92u, text[4] - '0');
+    ssd1306_fill_rect(62u, 24u, 3u, 3u);
+    ssd1306_fill_rect(62u, 35u, 3u, 3u);
+}
+
+static void speed_face(uint8_t speed)
+{
+    if (speed > 100u) speed = 100u;
+    if (speed == 100u) digit(24u, 1u);
+    digit(46u, speed / 10u % 10u);
+    digit(68u, speed % 10u);
+    ssd1306_write_string_at(16u, 4u, "%");
+}
+
+static void speed_note(uint8_t speed)
+{
+    char text[5];
+    speed_text(speed, text);
+    icon(42u, 0u, ICON_CW);
+    ssd1306_write_string_at(9u, 0u, text);
+}
+
+static void settings(const AppState *app)
+{
+    char time[6], speed[5];
+    time_text(app->target_time_sec, time);
+    speed_text(app->speed_percent, speed);
+    header("SETTINGS", "SET");
+    icon(12u, 16u, ICON_CLOCK);
+    ssd1306_write_string_at(5u, 2u, "TIME");
+    ssd1306_write_string_at(14u, 2u, time);
+    icon(12u, 32u, ICON_CW);
+    ssd1306_write_string_at(5u, 4u, "SPEED");
+    ssd1306_write_string_at(14u, 4u, speed);
+    icon(12u, 48u, ICON_BACK);
+    ssd1306_write_string_at(5u, 6u, "BACK");
+    if (app->settings_cursor < SETTING_ITEM_COUNT) {
+        ssd1306_invert_rect(6u, 15u + app->settings_cursor * 16u, 116u, 9u);
     }
 
-    if (percent == 100u) {
-        out[0] = '1';
-        out[1] = '0';
-        out[2] = '0';
-        out[3] = '%';
-        out[4] = '\0';
-    } else {
-        out[0] = (char)('0' + (percent / 10u));
-        out[1] = (char)('0' + (percent % 10u));
-        out[2] = '%';
-        out[3] = '\0';
-    }
 }
 
-static void render_boot(void)
-{
-    ssd1306_write_big_string_at(center_big_text_x("FILM"), 0u, "FILM");
-    ssd1306_write_big_string_at(center_big_text_x("CH32V003"), 2u, "CH32V003");
-    ssd1306_write_big_string_at(center_big_text_x("BOOTING"), 4u, "BOOTING");
-}
-
-static void render_home(const AppState *app)
-{
-    char time_buf[6];
-    char speed_buf[5];
-
-    format_time_mmss(app->target_time_sec, time_buf);
-    format_speed_percent(app->speed_percent, speed_buf);
-
-    ssd1306_write_string_at(0u, 0u, "HOME");
-    ssd1306_write_string_at(0u, 2u, "Target Time ");
-    ssd1306_write_string_at(12u, 2u, time_buf);
-    ssd1306_write_string_at(0u, 3u, "Speed");
-    ssd1306_write_string_at(12u, 3u, speed_buf);
-    ssd1306_write_string_at(0u, 5u, "System Ready");
-    ssd1306_write_string_at(0u, 6u, "Click:Run Hold:Set");
-    ssd1306_write_string_at(0u, 7u, "Dbl:Manual Jog");
-}
-
-static void render_settings(const AppState *app)
-{
-    char time_buf[6];
-    char speed_buf[5];
-
-    format_time_mmss(app->target_time_sec, time_buf);
-    format_speed_percent(app->speed_percent, speed_buf);
-
-    ssd1306_write_string_at(0u, 0u, "SETTINGS");
-    ssd1306_write_string_at(0u, 1u, app->settings_cursor == SETTING_ITEM_TIME ? "> Time" : "  Time");
-    ssd1306_write_string_at(12u, 1u, time_buf);
-    ssd1306_write_string_at(0u, 2u, app->settings_cursor == SETTING_ITEM_SPEED ? "> Speed" : "  Speed");
-    ssd1306_write_string_at(12u, 2u, speed_buf);
-    ssd1306_write_string_at(0u, 3u, app->settings_cursor == SETTING_ITEM_DONE ? "> Done" : "  Done");
-    ssd1306_write_string_at(0u, 5u, "Turn:Move Click:OK");
-    ssd1306_write_string_at(0u, 6u, "Hold:Home");
-}
-
-static void render_edit_time(const AppState *app)
-{
-    char time_buf[6];
-
-    format_time_mmss(app->target_time_sec, time_buf);
-
-    ssd1306_write_string_at(0u, 0u, "EDIT TIME");
-    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
-    ssd1306_write_string_at(4u, 5u, "Target Time");
-    ssd1306_write_string_at(0u, 6u, "Turn:5s  Click:Save");
-    ssd1306_write_string_at(0u, 7u, "Hold:Cancel");
-}
-
-static void render_edit_speed(const AppState *app)
-{
-    char speed_buf[5];
-
-    format_speed_percent(app->speed_percent, speed_buf);
-
-    ssd1306_write_string_at(0u, 0u, "EDIT SPEED");
-    ssd1306_write_big_string_at(center_big_text_x(speed_buf), 2u, speed_buf);
-    ssd1306_write_string_at(5u, 5u, "0 - 100%");
-    ssd1306_write_string_at(0u, 6u, "Turn:5%  Click:Save");
-    ssd1306_write_string_at(0u, 7u, "Hold:Cancel");
-}
-
-static void render_running(const AppState *app)
-{
-    char time_buf[6];
-    char speed_buf[5];
-
-    format_time_mmss(app->remaining_time_sec, time_buf);
-    format_speed_percent(app->speed_percent, speed_buf);
-
-    ssd1306_write_string_at(0u, 0u, "RUNNING");
-    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
-    ssd1306_write_string_at(2u, 4u, "Speed ");
-    ssd1306_write_string_at(8u, 4u, speed_buf);
-    ssd1306_write_string_at(0u, 5u, "Click:Pause");
-    ssd1306_write_string_at(0u, 6u, "Hold :Stop");
-}
-
-static void render_paused(const AppState *app)
-{
-    char time_buf[6];
-
-    format_time_mmss(app->remaining_time_sec, time_buf);
-
-    ssd1306_write_string_at(0u, 0u, "PAUSED");
-    ssd1306_write_big_string_at(center_big_text_x(time_buf), 2u, time_buf);
-    ssd1306_write_string_at(0u, 4u, "Click:Resume");
-    ssd1306_write_string_at(0u, 6u, "Hold :Stop");
-}
-
-static void render_complete(const AppState *app)
-{
-    char time_buf[6];
-
-    format_time_mmss(app->target_time_sec, time_buf);
-
-    ssd1306_write_string_at(0u, 0u, "COMPLETE");
-    ssd1306_write_string_at(2u, 3u, "Process Finished");
-    ssd1306_write_string_at(4u, 5u, "Total ");
-    ssd1306_write_string_at(10u, 5u, time_buf);
-    ssd1306_write_string_at(8u, 6u, "Click:OK");
-}
-
-static void render_manual_jog(const AppState *app)
-{
-    char speed_buf[5];
-
-    format_speed_percent(app->jog_speed_percent, speed_buf);
-
-    ssd1306_write_string_at(0u, 0u, "MANUAL JOG");
-    ssd1306_write_string_at(0u, 2u, "Speed : ");
-    ssd1306_write_string_at(8u, 2u, speed_buf);
-    ssd1306_write_string_at(0u, 3u, "Dir   : ");
-    ssd1306_write_string_at(8u, 3u, app->jog_direction == 0u ? "FWD" : "REV");
-    ssd1306_write_string_at(0u, 4u, "Motor : ");
-    ssd1306_write_string_at(8u, 4u, app->jog_motor_running != 0u ? "ON" : "OFF");
-    ssd1306_write_string_at(0u, 5u, "Dbl:Dir  Hold:Exit");
-    ssd1306_write_string_at(0u, 6u, "Turn:Speed Click:Run");
-}
-
-static void render_error(const AppState *app)
-{
-    (void)app;
-    ssd1306_write_string_at(0u, 0u, "ERROR");
-    ssd1306_write_string_at(4u, 3u, "MOTOR STALL");
-    ssd1306_write_string_at(3u, 5u, "Check mechanism");
-    ssd1306_write_string_at(8u, 6u, "Click:OK");
-}
-
-void ui_render(const AppState *app)
+uint8_t ui_render(const AppState *app)
 {
     ssd1306_clear();
-
     switch (app->page) {
     case PAGE_BOOT:
-        render_boot();
+        header("DARKROOM", "FILM");
+        time_face(0u);
+        icon(60u, 54u, ICON_FILM);
         break;
     case PAGE_HOME:
-        render_home(app);
+        header("FILM", "READY");
+        speed_note(app->speed_percent);
+        time_face(app->target_time_sec);
+        action(1u, 1u, "RUN");
+        action(8u, 2u, "JOG");
+        action(15u, 0u, "SET");
         break;
     case PAGE_SETTINGS:
-        render_settings(app);
+        settings(app);
         break;
     case PAGE_EDIT_TIME:
-        render_edit_time(app);
+        header("TIME", "EDIT");
+        time_face(app->target_time_sec);
+        icon(54u, 0u, ICON_TURN);
+        ssd1306_write_string_at(11u, 0u, "5s");
+        actions("SAVE", "CANCEL");
         break;
     case PAGE_EDIT_SPEED:
-        render_edit_speed(app);
+        header("SPEED", "EDIT");
+        speed_face(app->speed_percent);
+        icon(54u, 0u, ICON_TURN);
+        ssd1306_write_string_at(11u, 0u, "5%");
+        actions("SAVE", "CANCEL");
         break;
     case PAGE_RUNNING:
-        render_running(app);
-        break;
     case PAGE_PAUSED:
-        render_paused(app);
+        header("TIMER", app->page == PAGE_RUNNING ? "RUN" : "PAUSE");
+        time_face(app->remaining_time_sec);
+        speed_note(app->speed_percent);
+        actions(app->page == PAGE_RUNNING ? "PAUSE" : "RESUME", "STOP");
         break;
     case PAGE_COMPLETE:
-        render_complete(app);
+        header("DARKROOM", "DONE");
+        time_face(app->target_time_sec);
+        action(7u, 1u, "BACK");
         break;
     case PAGE_MANUAL_JOG:
-        render_manual_jog(app);
+        header("MANUAL", app->jog_motor_running ? "ON" : "OFF");
+        icon(80u, 1u, app->jog_direction ? ICON_CCW : ICON_CW);
+        speed_face(app->jog_speed_percent);
+        action(1u, 1u, app->jog_motor_running ? "STOP" : "RUN");
+        action(8u, 2u, "DIR");
+        action(15u, 0u, "EXIT");
         break;
     case PAGE_ERROR:
     default:
-        render_error(app);
+        header("DARKROOM", "ERROR");
+        ssd1306_write_string_at(5u, 3u, "MOTOR STALL");
+        action(7u, 1u, "BACK");
         break;
     }
-
-    ssd1306_update();
+    return ssd1306_update();
 }

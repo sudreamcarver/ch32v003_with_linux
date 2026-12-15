@@ -13,6 +13,8 @@ main (void)
     AppState app;
     uint32_t last_tick;
     uint32_t tick_accum = 0u;
+    uint32_t display_attempt_tick;
+    uint8_t display_retry;
 
     SystemCoreClockUpdate ();
     Delay_Init ();
@@ -23,9 +25,10 @@ main (void)
     keys_init ();
     ssd1306_init ();
     app_init (&app);
-    ui_render (&app);
-    app.dirty = 0u;
+    display_retry = !ui_render (&app);
+    app.dirty = display_retry;
     last_tick = timebase_ticks ();
+    display_attempt_tick = last_tick;
 
     while (1)
         {
@@ -64,10 +67,15 @@ main (void)
                         }
                 }
 
-            if (app.dirty != 0u)
+            /* A disconnected display must not starve input processing.
+             * Retry failures at 100 ms intervals, keeping the newest state. */
+            if (app.dirty != 0u &&
+                (!display_retry ||
+                 (uint32_t)(now - display_attempt_tick) >= 100u))
                 {
-                    ui_render (&app);
-                    app.dirty = 0u;
+                    display_retry = !ui_render (&app);
+                    app.dirty = display_retry;
+                    display_attempt_tick = timebase_ticks ();
                 }
         }
 }

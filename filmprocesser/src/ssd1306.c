@@ -1,15 +1,22 @@
 #include "ssd1306.h"
 
 #include "ch32v00x_conf.h"
+#include "timebase.h"
 
 #define SSD1306_BUFFER_SIZE ((SSD1306_WIDTH * SSD1306_HEIGHT) / 8u)
 #define SSD1306_CONTROL_COMMAND 0x00u
 #define SSD1306_CONTROL_DATA 0x40u
 #define SSD1306_WRITE_TIMEOUT 100000u
+#define SSD1306_WAIT_MS 3u
+#define SSD1306_I2C_ERRORS 0x0F00u
 
 static uint8_t ssd1306_buffer[SSD1306_BUFFER_SIZE];
 static uint8_t ssd1306_cursor_column;
 static uint8_t ssd1306_cursor_row;
+static uint8_t ssd1306_ready;
+/* Retained for debugger inspection; no extra framebuffer. */
+static volatile uint16_t ssd1306_fault_count;
+static volatile uint16_t ssd1306_last_error;
 
 static const uint8_t ssd1306_font6x8[][5] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, {0x00, 0x00, 0x5f, 0x00, 0x00},
@@ -173,9 +180,11 @@ static void ssd1306_i2c_init(void) {
 
 static int ssd1306_wait_flag_reset(uint32_t flag) {
   uint32_t timeout = SSD1306_WRITE_TIMEOUT;
+  uint32_t start = timebase_ticks();
 
   while (I2C_GetFlagStatus(I2C1, flag) != RESET) {
-    if (--timeout == 0u) {
+    if ((I2C1->STAR1 & SSD1306_I2C_ERRORS) || --timeout == 0u ||
+        (uint32_t)(timebase_ticks() - start) >= SSD1306_WAIT_MS) {
       return 0;
     }
   }
@@ -185,9 +194,11 @@ static int ssd1306_wait_flag_reset(uint32_t flag) {
 
 static int ssd1306_wait_event(uint32_t event) {
   uint32_t timeout = SSD1306_WRITE_TIMEOUT;
+  uint32_t start = timebase_ticks();
 
   while (!I2C_CheckEvent(I2C1, event)) {
-    if (--timeout == 0u) {
+    if ((I2C1->STAR1 & SSD1306_I2C_ERRORS) || --timeout == 0u ||
+        (uint32_t)(timebase_ticks() - start) >= SSD1306_WAIT_MS) {
       return 0;
     }
   }
@@ -199,47 +210,53 @@ static int ssd1306_write_bytes(const uint8_t *data, uint16_t length) {
   uint16_t index;
 
   if (!ssd1306_wait_flag_reset(I2C_FLAG_BUSY)) {
-    return 0;
+    goto failed;
   }
 
   I2C_GenerateSTART(I2C1, ENABLE);
   if (!ssd1306_wait_event(I2C_EVENT_MASTER_MODE_SELECT)) {
-    return 0;
+    goto failed;
   }
 
   I2C_Send7bitAddress(I2C1, SSD1306_I2C_ADDRESS << 1,
                       I2C_Direction_Transmitter);
   if (!ssd1306_wait_event(I2C_EVENT_MASTER_TRANSMITTER_MODE_SELECTED)) {
-    return 0;
+    goto failed;
   }
 
   for (index = 0; index < length; ++index) {
     if (!ssd1306_wait_event(I2C_EVENT_MASTER_BYTE_TRANSMITTING)) {
-      return 0;
+      goto failed;
     }
     I2C_SendData(I2C1, data[index]);
   }
 
   if (!ssd1306_wait_event(I2C_EVENT_MASTER_BYTE_TRANSMITTED)) {
-    return 0;
+    goto failed;
   }
 
   I2C_GenerateSTOP(I2C1, ENABLE);
   return 1;
+
+failed:
+  ssd1306_last_error = I2C1->STAR1;
+  ++ssd1306_fault_count;
+  ssd1306_ready = 0u;
+  I2C_GenerateSTOP(I2C1, ENABLE);
+  return 0;
 }
 
-static void ssd1306_write_command(uint8_t command) {
+static int ssd1306_write_command(uint8_t command) {
   uint8_t packet[2];
 
   packet[0] = SSD1306_CONTROL_COMMAND;
   packet[1] = command;
-  (void)ssd1306_write_bytes(packet, 2u);
+  return ssd1306_write_bytes(packet, 2u);
 }
 
-static void ssd1306_set_address_window(uint8_t page) {
-  ssd1306_write_command(0xB0u + page);
-  ssd1306_write_command(0x00u);
-  ssd1306_write_command(0x10u);
+static int ssd1306_set_address_window(uint8_t page) {
+  return ssd1306_write_command(0xB0u + page) &&
+         ssd1306_write_command(0x00u) && ssd1306_write_command(0x10u);
 }
 
 static void ssd1306_draw_glyph(uint8_t column, uint8_t row, char ch) {
@@ -324,24 +341,58 @@ static const uint8_t *ssd1306_get_big_glyph(char ch) {
   return ssd1306_big_blank;
 }
 
-void ssd1306_init(void) {
+/* PC1 = SDA, PC2 = SCL. Release a slave left midway through a byte.
+ * This is a single-master bus. All pin drives remain open-drain. */
+static int ssd1306_recover(void) {
+  GPIO_InitTypeDef gpio = {0};
+  uint8_t i;
+  I2C_Cmd(I2C1, DISABLE);
+  GPIO_SetBits(GPIOC, GPIO_Pin_1 | GPIO_Pin_2);
+  gpio.GPIO_Pin = GPIO_Pin_1 | GPIO_Pin_2;
+  gpio.GPIO_Mode = GPIO_Mode_Out_OD;
+  gpio.GPIO_Speed = GPIO_Speed_50MHz;
+  GPIO_Init(GPIOC, &gpio);
+  for (i = 0u; i < 9u; ++i) {
+    GPIO_ResetBits(GPIOC, GPIO_Pin_2);
+    Delay_Us(5u);
+    GPIO_SetBits(GPIOC, GPIO_Pin_2);
+    Delay_Us(5u);
+  }
+  /* STOP: SDA rises while SCL is released high. */
+  GPIO_ResetBits(GPIOC, GPIO_Pin_2);
+  GPIO_ResetBits(GPIOC, GPIO_Pin_1);
+  Delay_Us(5u);
+  GPIO_SetBits(GPIOC, GPIO_Pin_2);
+  Delay_Us(5u);
+  GPIO_SetBits(GPIOC, GPIO_Pin_1);
+  Delay_Us(5u);
+  i = (GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_1) != Bit_RESET) &&
+      (GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_2) != Bit_RESET);
+  I2C_DeInit(I2C1);
+  ssd1306_i2c_init();
+  return i;
+}
+
+static int ssd1306_configure(void) {
+  /* Page addressing matches the B0/column commands used by update(). */
   static const uint8_t init_commands[] = {
       0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0x8D,
-      0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12, 0x81, 0xCF,
+      0x14, 0x20, 0x02, 0xA1, 0xC8, 0xDA, 0x12, 0x81, 0xCF,
       0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0x2E, 0xAF};
   uint8_t i;
 
-  ssd1306_i2c_init();
-  ssd1306_clear();
-  ssd1306_cursor_column = 0u;
-  ssd1306_cursor_row = 0u;
-
   for (i = 0; i < (uint8_t)(sizeof(init_commands) / sizeof(init_commands[0]));
        ++i) {
-    ssd1306_write_command(init_commands[i]);
+    if (!ssd1306_write_command(init_commands[i])) return 0;
   }
+  ssd1306_ready = 1u;
+  return 1;
+}
 
-  ssd1306_update();
+void ssd1306_init(void) {
+  ssd1306_ready = 0u;
+  ssd1306_i2c_init();
+  ssd1306_clear();
 }
 
 void ssd1306_display_on(void) { ssd1306_write_command(0xAFu); }
@@ -361,20 +412,50 @@ void ssd1306_fill(uint8_t pattern) {
   }
 }
 
-void ssd1306_update(void) {
+static void ssd1306_rect(uint8_t x, uint8_t y, uint8_t width,
+                         uint8_t height, uint8_t invert) {
+  uint16_t right = (uint16_t)x + width;
+  uint16_t bottom = (uint16_t)y + height;
+  uint16_t column, row;
+  if (right > SSD1306_WIDTH) right = SSD1306_WIDTH;
+  if (bottom > SSD1306_HEIGHT) bottom = SSD1306_HEIGHT;
+  for (row = y; row < bottom; ++row) {
+    uint8_t mask = (uint8_t)(1u << (row & 7u));
+    for (column = x; column < right; ++column) {
+      uint16_t index = (row / 8u) * SSD1306_WIDTH + column;
+      if (invert) ssd1306_buffer[index] ^= mask;
+      else ssd1306_buffer[index] |= mask;
+    }
+  }
+}
+
+void ssd1306_fill_rect(uint8_t x, uint8_t y, uint8_t width, uint8_t height) {
+  ssd1306_rect(x, y, width, height, 0u);
+}
+
+void ssd1306_invert_rect(uint8_t x, uint8_t y, uint8_t width, uint8_t height) {
+  ssd1306_rect(x, y, width, height, 1u);
+}
+
+uint8_t ssd1306_update(void) {
   uint8_t page;
   uint8_t packet[1 + SSD1306_WIDTH];
   uint16_t i;
 
   packet[0] = SSD1306_CONTROL_DATA;
 
+  if (!ssd1306_ready && (!ssd1306_recover() || !ssd1306_configure())) {
+    return 0u;
+  }
+
   for (page = 0; page < 8u; ++page) {
-    ssd1306_set_address_window(page);
+    if (!ssd1306_set_address_window(page)) return 0u;
     for (i = 0; i < SSD1306_WIDTH; ++i) {
       packet[1u + i] = ssd1306_buffer[(uint16_t)page * SSD1306_WIDTH + i];
     }
-    (void)ssd1306_write_bytes(packet, sizeof(packet));
+    if (!ssd1306_write_bytes(packet, sizeof(packet))) return 0u;
   }
+  return 1u;
 }
 
 void ssd1306_set_cursor(uint8_t column, uint8_t row) {

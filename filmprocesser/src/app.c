@@ -290,24 +290,21 @@ app_handle_event (AppState *app, KeyEvent event)
         case PAGE_SETTINGS:
             if (event == KEY_EVENT_ROTATE_CW)
                 {
-                    app->settings_cursor
-                        = (SettingItem)((app->settings_cursor + 1)
-                                        % SETTING_ITEM_COUNT);
-                    app->dirty = 1u;
+                    if (app->settings_cursor < SETTING_ITEM_DONE)
+                        {
+                            app->settings_cursor
+                                = (SettingItem)(app->settings_cursor + 1);
+                            app->dirty = 1u;
+                        }
                 }
             else if (event == KEY_EVENT_ROTATE_CCW)
                 {
-                    if (app->settings_cursor == 0)
-                        {
-                            app->settings_cursor
-                                = (SettingItem)(SETTING_ITEM_COUNT - 1);
-                        }
-                    else
+                    if (app->settings_cursor > SETTING_ITEM_TIME)
                         {
                             app->settings_cursor
                                 = (SettingItem)(app->settings_cursor - 1);
+                            app->dirty = 1u;
                         }
-                    app->dirty = 1u;
                 }
             else if (event == KEY_EVENT_CLICK)
                 {

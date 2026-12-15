@@ -10,7 +10,8 @@
 #define SETTINGS_MAX_SPEED_PERCENT 100u
 #define SETTINGS_FLASH_TIMEOUT 0x0000FFFFu
 
-typedef struct {
+typedef struct
+{
     uint16_t magic;
     uint16_t version;
     uint16_t target_time_sec;
@@ -18,51 +19,67 @@ typedef struct {
     uint16_t checksum;
 } SettingsFlashRecord;
 
-static uint16_t settings_record_checksum(const SettingsFlashRecord *record)
+static uint16_t
+settings_record_checksum (const SettingsFlashRecord *record)
 {
-    return (uint16_t)(record->magic ^ record->version ^ record->target_time_sec ^ record->speed_percent ^ 0x5AA5u);
+    return (uint16_t)(record->magic ^ record->version ^ record->target_time_sec
+                      ^ record->speed_percent ^ 0x5AA5u);
 }
 
-static uint8_t settings_record_valid(const SettingsFlashRecord *record)
+static uint8_t
+settings_record_valid (const SettingsFlashRecord *record)
 {
-    if (record->magic != SETTINGS_MAGIC) {
-        return 0u;
-    }
-    if (record->version != SETTINGS_VERSION) {
-        return 0u;
-    }
-    if (record->checksum != settings_record_checksum(record)) {
-        return 0u;
-    }
-    if ((record->target_time_sec < SETTINGS_MIN_TIME_SEC) || (record->target_time_sec > SETTINGS_MAX_TIME_SEC)) {
-        return 0u;
-    }
-    if (record->speed_percent > SETTINGS_MAX_SPEED_PERCENT) {
-        return 0u;
-    }
+    if (record->magic != SETTINGS_MAGIC)
+        {
+            return 0u;
+        }
+    if (record->version != SETTINGS_VERSION)
+        {
+            return 0u;
+        }
+    if (record->checksum != settings_record_checksum (record))
+        {
+            return 0u;
+        }
+    if ((record->target_time_sec < SETTINGS_MIN_TIME_SEC)
+        || (record->target_time_sec > SETTINGS_MAX_TIME_SEC))
+        {
+            return 0u;
+        }
+    if (record->speed_percent > SETTINGS_MAX_SPEED_PERCENT)
+        {
+            return 0u;
+        }
 
     return 1u;
 }
 
-static void settings_defaults(PersistedSettings *settings)
+static void
+settings_defaults (PersistedSettings *settings)
 {
     settings->target_time_sec = 210u;
     settings->speed_percent = 72u;
 }
 
-void settings_store_load(PersistedSettings *settings)
+void
+settings_store_load (PersistedSettings *settings)
 {
-    const SettingsFlashRecord *record = (const SettingsFlashRecord *)SETTINGS_FLASH_PAGE_ADDRESS;
+    const SettingsFlashRecord *record
+        = (const SettingsFlashRecord *)SETTINGS_FLASH_PAGE_ADDRESS;
 
-    if (settings_record_valid(record) != 0u) {
-        settings->target_time_sec = record->target_time_sec;
-        settings->speed_percent = (uint8_t)record->speed_percent;
-    } else {
-        settings_defaults(settings);
-    }
+    if (settings_record_valid (record) != 0u)
+        {
+            settings->target_time_sec = record->target_time_sec;
+            settings->speed_percent = (uint8_t)record->speed_percent;
+        }
+    else
+        {
+            settings_defaults (settings);
+        }
 }
 
-uint8_t settings_store_save(const PersistedSettings *settings)
+uint8_t
+settings_store_save (const PersistedSettings *settings)
 {
     SettingsFlashRecord record;
     FLASH_Status status;
@@ -70,42 +87,49 @@ uint8_t settings_store_save(const PersistedSettings *settings)
     const uint16_t *words;
     uint8_t word_index;
 
-    if ((settings->target_time_sec < SETTINGS_MIN_TIME_SEC) || (settings->target_time_sec > SETTINGS_MAX_TIME_SEC)) {
-        return 0u;
-    }
-    if (settings->speed_percent > SETTINGS_MAX_SPEED_PERCENT) {
-        return 0u;
-    }
+    if ((settings->target_time_sec < SETTINGS_MIN_TIME_SEC)
+        || (settings->target_time_sec > SETTINGS_MAX_TIME_SEC))
+        {
+            return 0u;
+        }
+    if (settings->speed_percent > SETTINGS_MAX_SPEED_PERCENT)
+        {
+            return 0u;
+        }
 
     record.magic = SETTINGS_MAGIC;
     record.version = SETTINGS_VERSION;
     record.target_time_sec = settings->target_time_sec;
     record.speed_percent = settings->speed_percent;
     record.checksum = 0u;
-    record.checksum = settings_record_checksum(&record);
+    record.checksum = settings_record_checksum (&record);
 
-    FLASH_Unlock();
-    FLASH_ClearFlag(FLASH_FLAG_BSY | FLASH_FLAG_EOP | FLASH_FLAG_WRPRTERR);
+    FLASH_Unlock ();
+    FLASH_ClearFlag (FLASH_FLAG_BSY | FLASH_FLAG_EOP | FLASH_FLAG_WRPRTERR);
 
-    status = FLASH_ErasePage(SETTINGS_FLASH_PAGE_ADDRESS);
-    if (status != FLASH_COMPLETE) {
-        FLASH_Lock();
-        return 0u;
-    }
+    status = FLASH_ErasePage (SETTINGS_FLASH_PAGE_ADDRESS);
+    if (status != FLASH_COMPLETE)
+        {
+            FLASH_Lock ();
+            return 0u;
+        }
 
     words = (const uint16_t *)&record;
     address = SETTINGS_FLASH_PAGE_ADDRESS;
-    for (word_index = 0u; word_index < (sizeof(record) / sizeof(uint16_t)); ++word_index) {
-        status = FLASH_ProgramHalfWord(address, words[word_index]);
-        if (status != FLASH_COMPLETE) {
-            FLASH_Lock();
-            return 0u;
+    for (word_index = 0u; word_index < (sizeof (record) / sizeof (uint16_t));
+         ++word_index)
+        {
+            status = FLASH_ProgramHalfWord (address, words[word_index]);
+            if (status != FLASH_COMPLETE)
+                {
+                    FLASH_Lock ();
+                    return 0u;
+                }
+            address += 2u;
         }
-        address += 2u;
-    }
 
-    status = FLASH_WaitForLastOperation(SETTINGS_FLASH_TIMEOUT);
-    FLASH_Lock();
+    status = FLASH_WaitForLastOperation (SETTINGS_FLASH_TIMEOUT);
+    FLASH_Lock ();
 
     return status == FLASH_COMPLETE ? 1u : 0u;
 }

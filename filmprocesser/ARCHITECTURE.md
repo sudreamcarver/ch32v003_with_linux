@@ -24,7 +24,10 @@
 - Encoder A/B are captured by EXTI0/EXTI3 on both edges (`EXTI7_0_IRQn`);
   the ISR decodes the quadrature table and queues detents, so OLED refresh
   latency cannot drop counts. The push switch is polled once per 1 ms
-  tick by `keys_poll_1ms()`. One detent is four quadrature transitions;
+  tick by `keys_poll_1ms()`. The fitted encoder is configured for two
+  quadrature transitions per detent (half-step), based on the 2026-12-15
+  bench report that the previous four-transition setting needed two clicks
+  per event. Confirm one event per click after flashing;
   if the direction is reversed on the bench, set
   `ENCODER_DIRECTION_INVERTED` to 1 in `src/keys.c`.
 - TIM2 provides a strict 1 kHz interrupt timebase (`src/timebase.c`).

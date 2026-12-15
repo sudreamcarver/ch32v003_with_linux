@@ -3,6 +3,6 @@
 
 #include "app.h"
 
-void ui_render (const AppState *app);
+uint8_t ui_render (const AppState *app);
 
 #endif
