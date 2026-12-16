@@ -128,7 +128,7 @@ static void speed_note(uint8_t speed, uint8_t direction)
 
 static void settings(const AppState *app)
 {
-    static const uint8_t rows[4] = {2u, 3u, 5u, 6u};
+    static const uint8_t rows[4] = {2u, 3u, 4u, 6u};
     char time[6], speed[5];
     time_text(app->target_time_sec, time);
     speed_text(app->speed_percent, speed);
@@ -139,9 +139,9 @@ static void settings(const AppState *app)
     icon(12u, 24u, app->motor_direction ? ICON_CCW : ICON_CW);
     ssd1306_write_string_at(4u, 3u, "SPEED");
     ssd1306_write_string_at(14u, 3u, speed);
-    icon(12u, 40u, ICON_TURN);
-    ssd1306_write_string_at(4u, 5u, "AUTO REV");
-    ssd1306_write_string_at(16u, 5u, app->auto_reverse_enabled ? "ON" : "OFF");
+    icon(12u, 32u, ICON_TURN);
+    ssd1306_write_string_at(4u, 4u, "AUTO REV");
+    ssd1306_write_string_at(16u, 4u, app->auto_reverse_enabled ? "ON" : "OFF");
     icon(12u, 48u, ICON_BACK);
     ssd1306_write_string_at(4u, 6u, "BACK");
     if (app->settings_cursor < SETTING_ITEM_COUNT)
