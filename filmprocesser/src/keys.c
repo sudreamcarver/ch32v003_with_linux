@@ -311,5 +311,5 @@ keys_poll_1ms (SystemPage page)
 
     return encoder_button_update (
         encoder_button_read (),
-        (page == PAGE_HOME || page == PAGE_MANUAL_JOG) ? 1u : 0u);
+        (page == PAGE_HOME || page == PAGE_MANUAL_JOG || page == PAGE_EDIT_SPEED) ? 1u : 0u);
 }

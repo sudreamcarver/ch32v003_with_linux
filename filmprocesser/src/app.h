@@ -15,6 +15,8 @@ typedef enum
     PAGE_COMPLETE,
     PAGE_MANUAL_JOG,
     PAGE_ERROR,
+    PAGE_AUTO_REVERSE,
+    PAGE_EDIT_REVERSE_INTERVAL,
 } SystemPage;
 
 typedef enum
@@ -31,6 +33,7 @@ typedef enum
 {
     SETTING_ITEM_TIME = 0,
     SETTING_ITEM_SPEED,
+    SETTING_ITEM_AUTO_REVERSE,
     SETTING_ITEM_DONE,
     SETTING_ITEM_COUNT,
 } SettingItem;
@@ -59,13 +62,22 @@ typedef struct
     uint8_t motor_direction;
     uint8_t jog_speed_percent;
     uint8_t jog_motor_running;
-    uint8_t jog_direction;
+    uint8_t edit_direction_backup;
     uint8_t buzzer_active;
     uint8_t buzzer_triggered_30s;
     uint8_t dirty;
     uint16_t boot_ticks;
     uint16_t buzzer_ticks;
     uint8_t error_code;
+    uint8_t auto_reverse_enabled;
+    uint8_t auto_reverse_cursor;
+    uint8_t process_subticks;
+    uint16_t auto_reverse_interval_sec;
+    uint16_t edit_interval_backup;
+    uint16_t reverse_elapsed_ticks;
+    uint16_t reverse_coast_ms;
+    uint32_t reverse_coast_stamp;
+
 } AppState;
 
 void app_init (AppState *app);

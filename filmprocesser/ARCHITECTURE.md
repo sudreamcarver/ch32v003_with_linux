@@ -11,8 +11,22 @@
 - PWM is 1 kHz at the current 48 MHz timer clock. 100% uses CCR=ARR+1.
 - Direction changes include a 20 ms coast interval, not a guarantee of
   mechanical standstill. Startup ramp and stall detection are not implemented.
-- In MANUAL JOG only, double-clicking the encoder switch changes direction;
-  a single click starts/stops after the double-click detection window.
+- MANUAL JOG and EDIT SPEED share `motor_direction`; double-click changes it.
+  All direction icons and timed start/resume use this same state. In EDIT SPEED,
+  click saves after the double-click window; hold restores both speed and
+  direction. Direction is session-only and defaults to forward at power-on.
+- V1.1 adds AUTO REV between SPEED and BACK. Its submenu toggles enable,
+  edits a 5–300 second interval in 5 second steps, or returns. Defaults: OFF,
+  30 seconds. These two settings persist alongside time and speed; version-1
+  Flash records retain their time/speed and receive the new defaults.
+- Automatic reversal runs only in PROCESS_RUNNING: drive for the interval,
+  coast for 300 ms, toggle the shared direction and restart. The coast uses
+  wall time, so scheduler catch-up cannot shorten it. Pause freezes both
+  interval and remaining coast; stop/restart clears them. Completion takes
+  precedence over reversal. Total countdown includes the coast. Manual jog
+  retains its explicit double-click direction change and existing 20 ms coast.
+- HOME/RUNNING/PAUSED show `A` when auto reverse is enabled; automatic coast
+  shows `WAIT`. All direction arrows reflect the shared current direction.
 - The schematic uses a bare DRV8871, powered from 12 V at VM. It has no
   separate 3.3 V supply pin. The module VIN assumptions below are historical
   and must not be applied without that module's own schematic.

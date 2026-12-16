@@ -118,32 +118,48 @@ static void speed_face(uint8_t speed)
     ssd1306_write_string_at(16u, 4u, "%");
 }
 
-static void speed_note(uint8_t speed)
+static void speed_note(uint8_t speed, uint8_t direction)
 {
     char text[5];
     speed_text(speed, text);
-    icon(42u, 0u, ICON_CW);
+    icon(42u, 0u, direction ? ICON_CCW : ICON_CW);
     ssd1306_write_string_at(9u, 0u, text);
 }
 
 static void settings(const AppState *app)
 {
+    static const uint8_t rows[4] = {2u, 3u, 5u, 6u};
     char time[6], speed[5];
     time_text(app->target_time_sec, time);
     speed_text(app->speed_percent, speed);
     header("SETTINGS", "SET");
     icon(12u, 16u, ICON_CLOCK);
-    ssd1306_write_string_at(5u, 2u, "TIME");
+    ssd1306_write_string_at(4u, 2u, "TIME");
     ssd1306_write_string_at(14u, 2u, time);
-    icon(12u, 32u, ICON_CW);
-    ssd1306_write_string_at(5u, 4u, "SPEED");
-    ssd1306_write_string_at(14u, 4u, speed);
+    icon(12u, 24u, app->motor_direction ? ICON_CCW : ICON_CW);
+    ssd1306_write_string_at(4u, 3u, "SPEED");
+    ssd1306_write_string_at(14u, 3u, speed);
+    icon(12u, 40u, ICON_TURN);
+    ssd1306_write_string_at(4u, 5u, "AUTO REV");
+    ssd1306_write_string_at(16u, 5u, app->auto_reverse_enabled ? "ON" : "OFF");
     icon(12u, 48u, ICON_BACK);
-    ssd1306_write_string_at(5u, 6u, "BACK");
-    if (app->settings_cursor < SETTING_ITEM_COUNT) {
-        ssd1306_invert_rect(6u, 15u + app->settings_cursor * 16u, 116u, 9u);
-    }
+    ssd1306_write_string_at(4u, 6u, "BACK");
+    if (app->settings_cursor < SETTING_ITEM_COUNT)
+        ssd1306_invert_rect(6u, rows[app->settings_cursor] * 8u, 116u, 8u);
+}
 
+static void auto_settings(const AppState *app)
+{
+    char time[6];
+    time_text(app->auto_reverse_interval_sec, time);
+    header("AUTO REV", "SET");
+    ssd1306_write_string_at(2u, 2u, "ENABLED");
+    ssd1306_write_string_at(16u, 2u, app->auto_reverse_enabled ? "ON" : "OFF");
+    ssd1306_write_string_at(2u, 4u, "INTERVAL");
+    ssd1306_write_string_at(14u, 4u, time);
+    ssd1306_write_string_at(2u, 6u, "BACK");
+    if (app->auto_reverse_cursor < 3u)
+        ssd1306_invert_rect(6u, 15u + app->auto_reverse_cursor * 16u, 116u, 9u);
 }
 
 uint8_t ui_render(const AppState *app)
@@ -157,7 +173,8 @@ uint8_t ui_render(const AppState *app)
         break;
     case PAGE_HOME:
         header("FILM", "READY");
-        speed_note(app->speed_percent);
+        speed_note(app->speed_percent, app->motor_direction);
+        if (app->auto_reverse_enabled) ssd1306_write_string_at(14u, 0u, "A");
         time_face(app->target_time_sec);
         action(1u, 1u, "RUN");
         action(8u, 2u, "JOG");
@@ -165,6 +182,14 @@ uint8_t ui_render(const AppState *app)
         break;
     case PAGE_SETTINGS:
         settings(app);
+        break;
+    case PAGE_AUTO_REVERSE:
+        auto_settings(app);
+        break;
+    case PAGE_EDIT_REVERSE_INTERVAL:
+        header("INTERVAL", "EDIT");
+        time_face(app->auto_reverse_interval_sec);
+        actions("SAVE", "CANCEL");
         break;
     case PAGE_EDIT_TIME:
         header("TIME", "EDIT");
@@ -176,15 +201,19 @@ uint8_t ui_render(const AppState *app)
     case PAGE_EDIT_SPEED:
         header("SPEED", "EDIT");
         speed_face(app->speed_percent);
-        icon(54u, 0u, ICON_TURN);
+        icon(54u, 0u, app->motor_direction ? ICON_CCW : ICON_CW);
         ssd1306_write_string_at(11u, 0u, "5%");
-        actions("SAVE", "CANCEL");
+        action(0u, 1u, "SAVE");
+        action(7u, 2u, "DIR");
+        action(13u, 0u, "CANCEL");
         break;
     case PAGE_RUNNING:
     case PAGE_PAUSED:
-        header("TIMER", app->page == PAGE_RUNNING ? "RUN" : "PAUSE");
+        header("TIMER", app->page == PAGE_PAUSED ? "PAUSE" :
+               (app->reverse_coast_ms ? "WAIT" : "RUN"));
         time_face(app->remaining_time_sec);
-        speed_note(app->speed_percent);
+        speed_note(app->speed_percent, app->motor_direction);
+        if (app->auto_reverse_enabled) ssd1306_write_string_at(14u, 0u, "A");
         actions(app->page == PAGE_RUNNING ? "PAUSE" : "RESUME", "STOP");
         break;
     case PAGE_COMPLETE:
@@ -194,7 +223,7 @@ uint8_t ui_render(const AppState *app)
         break;
     case PAGE_MANUAL_JOG:
         header("MANUAL", app->jog_motor_running ? "ON" : "OFF");
-        icon(80u, 1u, app->jog_direction ? ICON_CCW : ICON_CW);
+        icon(80u, 1u, app->motor_direction ? ICON_CCW : ICON_CW);
         speed_face(app->jog_speed_percent);
         action(1u, 1u, app->jog_motor_running ? "STOP" : "RUN");
         action(8u, 2u, "DIR");

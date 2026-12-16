@@ -6,6 +6,8 @@
 typedef struct {
     uint16_t target_time_sec;
     uint8_t speed_percent;
+    uint8_t auto_reverse_enabled;
+    uint16_t auto_reverse_interval_sec;
 } PersistedSettings;
 
 void settings_store_load(PersistedSettings *settings);
