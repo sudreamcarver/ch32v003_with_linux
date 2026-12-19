@@ -1,7 +1,0 @@
-0x000016e8 in main () at ./src/main.c:67
-67	            if (app.dirty != 0u)
-pc             0x16e8	0x16e8 <main+128>
-sp             0x200007c8	0x200007c8
-ra             0x16a6	0x16a6 <main+62>
-#0  0x000016e8 in main () at ./src/main.c:67
-[Inferior 1 (Remote target) detached]

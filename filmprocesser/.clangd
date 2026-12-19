@@ -1,8 +1,0 @@
-CompileFlags:
-  #Add:
-  #- "-Wno-unused-parameter"
-  Remove:
-    - "-march=*"
-    - "-mabi=*"
-    - "-msmall-data-limit=*"
-    - "-msave-restore"
